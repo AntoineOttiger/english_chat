@@ -1,0 +1,6 @@
+.vscode/
+backup/
+trash/
+private/
+backend/data/api_key.json
+backend/__pycache__/

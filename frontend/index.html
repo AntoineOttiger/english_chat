@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>English chat</title>
+  <style>
+    body { font-family: system-ui, Arial; max-width: 800px; margin: 30px auto; padding: 0 16px; }
+    #chat { border: 1px solid #ddd; border-radius: 10px; padding: 12px; height: 420px; overflow: auto; }
+    .msg { margin: 10px 0; padding: 10px 12px; border-radius: 10px; white-space: pre-wrap; }
+    .user { background: #eef6ff; align-self: flex-end; }
+    .assistant { background: #f6f6f6; }
+    #row { display: flex; gap: 8px; margin-top: 12px; }
+    #input { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #ddd; }
+    button { padding: 10px 14px; border-radius: 10px; border: 1px solid #ddd; cursor: pointer; }
+    .hint { color: #666; margin-top: 8px; font-size: 14px; }
+    .highlight-word {background-color: orange;color: black;padding: 1px 3px;border-radius: 4px;}
+  </style>
+</head>
+<body>
+  <h2>English chat</h2>
+
+  <div id="chat"></div>
+
+  <div id="row">
+    <input id="input" placeholder="" />
+    <button id="send">Envoyer</button>
+  </div>
+
+  <div class="hint">Backend attendu sur http://localhost:8000/chat</div>
+
+  <script>
+    const chatEl = document.getElementById("chat");
+    const inputEl = document.getElementById("input");
+    const sendBtn = document.getElementById("send");
+
+    const messages = [];
+
+    function addMessage(role, content, highlights = []) {
+      messages.push({ role, content });
+
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+
+      const prefix = document.createElement("span");
+      prefix.textContent = role === "user" ? "👤 " : "🤖 ";
+      div.appendChild(prefix);
+
+      // Si pas de highlights ou message user: affichage normal
+      if (role !== "assistant" || !highlights.length) {
+        const textNode = document.createTextNode(content);
+        div.appendChild(textNode);
+        chatEl.appendChild(div);
+        chatEl.scrollTop = chatEl.scrollHeight;
+        return;
+      }
+
+      // On trie les ranges par ordre croissant
+      highlights.sort((a, b) => a.start - b.start);
+
+      let currentIndex = 0;
+
+      for (const h of highlights) {
+        // sécurité minimale
+        const start = Math.max(0, Math.min(h.start, content.length));
+        const end = Math.max(start, Math.min(h.end, content.length));
+
+        // texte normal avant le highlight
+        if (currentIndex < start) {
+          div.appendChild(
+            document.createTextNode(content.slice(currentIndex, start))
+          );
+        }
+
+        // texte surligné
+        const span = document.createElement("span");
+        span.className = "highlight-word";
+        span.textContent = content.slice(start, end);
+        div.appendChild(span);
+
+        currentIndex = end;
+      }
+
+      // reste du texte après le dernier highlight
+      if (currentIndex < content.length) {
+        div.appendChild(
+          document.createTextNode(content.slice(currentIndex))
+        );
+      }
+
+      chatEl.appendChild(div);
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    async function sendMessage() {
+      const text = inputEl.value.trim();
+      if (!text) return;
+
+      addMessage("user", text);
+      inputEl.value = "";
+      sendBtn.disabled = true;
+
+      try {
+        const res = await fetch("http://localhost:8000/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages })
+        });
+
+        if (!res.ok) {
+          const errTxt = await res.text();
+          addMessage("assistant", `Erreur HTTP ${res.status}: ${errTxt}`);
+          return;
+        }
+
+        const data = await res.json();
+
+        addMessage(
+          "assistant",
+          data.answer ?? "(pas de réponse)",
+          data.highlights ?? []
+        );
+
+      } catch (e) {
+        addMessage("assistant", "Erreur réseau: " + e.message);
+      } finally {
+        sendBtn.disabled = false;
+        inputEl.focus();
+      }
+    }
+
+    sendBtn.addEventListener("click", sendMessage);
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendMessage();
+    });
+
+    addMessage("assistant", "Let's chat together");
+  </script>
+</body>
+</html>
